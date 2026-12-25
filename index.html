@@ -437,7 +437,7 @@ function fixShip(n,k){let w=repairWords(n)[k];if(app.querySelector('input').valu
 if(k<2)return repair(n,k+1)
 Object.assign(hull(n),{hp:50,chain:0,used:true});save();skyStep(n)}
 function report(){let s=wallet();card('本机玩家 · 词暴行动',`<h2>飞行与快练 ${clockFmt(s.study)}　战斗 ${clockFmt(s.play)}</h2><p>答对 ${s.hits} / ${s.total} 次（含重试） · 最高战分 ${s.high}</p><p>可用战斗时间 ${clockFmt(s.credit)} · 已击破 ${Object.keys(s.wins).length} 个关卡首领</p><p>普通题按作答间隔最多计 15 秒，阅读最多 45 秒，错答最多 2 秒，切后台不计。少于 0.48 秒的点击不计。学习 2 秒存 1 秒，已连续两次独立拼对的词按四分之一计奖，最多存 30 分钟。计时仅为估算。</p><button class=go onclick="hangar()">回机库</button> <button onclick="stats()">更多分析</button>`)}
-const ink=['#62f7ff','#ff588e','#c296ff'],mods=[['双重射击','额外机炮'],['闪电','跳跃电弧'],['护盾','吸收两次伤害'],['冰冻','敌弹减速'],['修复','恢复 35 生命'],['暴击','提高伤害'],['导弹','追踪目标'],['磁铁','扩大拾取范围']]
+const ink=['#62f7ff','#ff588e','#c296ff'],mods=[['增设机炮','每轮多发 1 枚炮弹，贴近中线扫射'],['闪电','横向相距不到 75 时，开火附带电击'],['护盾','立刻多挡 2 次伤害，适合冲进弹幕'],['冰冻','敌弹速度降低约 26%，留出躲避时间'],['修复','立即恢复最多 35 点生命，上限 100'],['重型弹头','每枚普通炮弹伤害提高 35%'],['追踪导弹','每轮有 32% 机会发射，命中造成 13 点伤害'],['磁铁','吸取范围从 65 扩到 175，更快攒满必杀']]
 let synth
 function tone(f,len=.08,type='sine',volume=.03){if(!synth||!wallet().sound)return;let o=synth.createOscillator(),a=synth.createGain(),t=synth.currentTime;o.type=type;o.frequency.value=f;o.connect(a);a.connect(synth.destination);a.gain.setValueAtTime(volume,t);a.gain.exponentialRampToValueAtTime(.0001,t+len);o.start();o.stop(t+len)}
 function audioOn(){try{synth??=new AudioContext();synth.resume()}catch{}}
@@ -461,7 +461,7 @@ if(!tickets.includes(String(n)))n=Number(tickets.at(-1))
 show(`<aside class=bay><section><small>WORDSTORM　/　01</small><b>⚡ ${clockFmt(s.credit)}</b><button style="flex:none" onclick="wallet().sound=!wallet().sound;hangar()">音乐 ${s.sound?'开':'关'}</button></section><aside class=hero><canvas id=poster width=840 height=368></canvas><aside><small>CH.01　/　落日城</small><h1>词暴行动</h1><b>0${1+s.ship}　${planes[s.ship]}</b></aside></aside>
 <section>${planes.map((name,k)=>`<button class="${s.ship===k?'chosen':''}" ${open[k]?'':'disabled'} onclick="wallet().ship=${k};hangar()">${name}<br>${open[k]?['双联炮','扇形散射','高速电弧'][k]:'击破 '+[0,1,3][k]+' 关'}</button>`).join('')}</section>
 <section><button class=go data-default onclick="airfield(1,0)">训练营 →</button><button class=launch onclick="battle(-1)" ${s.credit<1?'disabled':''}>自由战斗</button></section>
-<p>学习 2 分钟存 1 分钟，最多存 30 分钟。自由战斗没有英语题。拖动战机自动开火，点右下角释放必杀。</p>
+<p>学习 2 分钟存 1 分钟，最多存 30 分钟。自由战斗没有英语题。拖动战机对准核心自动开火，看到红色警戒带就横移。首领剩余 65% 和 30% 生命时会加速，点右下角释放必杀。</p>
 <section><h2>首领击破　${count} 关</h2><button style="flex:none" onclick="report()">训练记录</button></section>
 ${tickets.length?tickets.reverse().map(k=>`<section><b>初${+k<400?'二':'三'}第 ${Math.floor((+k%200)/2)+1} 关 · ${bossNames[(+k-200)%3]}</b><button style="flex:none" onclick="battle(${+k})">出击 · 免券</button></section>`).join(''):'<p>完成任意一组十词与阅读判断，获得对应首领的出击机会。可以先积攒，单关最多保留一次。</p>'}
 <section><button onclick="airfield(1)">全部航线</button><button onclick="users()">存档</button><button onclick="stats()">排行榜</button></section><footer>本地试玩版 · 可导入原版进度。方向键 / WASD 移动，空格必杀，Esc 暂停。</footer></aside>`)
@@ -478,30 +478,52 @@ let cv=document.querySelector('#field'),g=cv.getContext('2d'),ui=document.queryS
 g.scale(2,2)
 let ship=s.ship,P={x:200,y:565,tx:200,ty:565,hp:100,shield:1,immune:0,power:45},t=0,last=performance.now(),paused=false,finished=false,points=0,wave=1,modsOn=Array(8).fill(0),bullets=[],foes=[],fire=[],spark=[],drops=[],held=new Set(),boss=null,shot=0,spawn=0,beat=0,up=0,checks=0,elapsed=0,saved=0,overrun=null,flash=0,fr=0,stage=0
 const kind=()=>free?(wave-1)%3:(n-200)%3,words=free?[]:groupWords(n)
+const rank=()=>free?wave:1+Math.floor(n%200/2)
+const scale=()=>Math.log2(rank())/Math.log2(100)
+const guard=()=>rank()>=2&&elapsed>=23&&(elapsed-23)%6<1.5+scale()
+const wing=()=>rank()>=3?(Math.floor((elapsed-18)/(rank()>=8?3.5:5))%2?1:-1)*39:0
+const hint=()=>rank()===1?'红带锁定后横移，躲开再反击':rank()===2?'蓝盾挡住炮火，等盾消失再开必杀':rank()<5?'对准金环打双倍，蓝盾亮时专心躲':rank()<8?'两道红带一起落下，找空隙再瞄金环':'金环快速换边，先躲双红带再追击'
 function print(txt,x,y,size=14,c='white',align='center'){g.fillStyle=c;g.font='bold '+size+'px system-ui';g.textAlign=align;g.fillText(txt,x,y)}
 function clamp(x,l,r){return Math.max(l,Math.min(r,x))}
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function blast(x,y,c,num=15){for(let k=0;k<num;k++){let a=Math.random()*6.28,r=35+Math.random()*175;spark.push({x,y,vx:Math.cos(a)*r,vy:Math.sin(a)*r,c,life:.2+Math.random()*.4})}}
 function modal(body,list){paused=true;held.clear();ui.innerHTML=body;for(let [name,action] of list){let el=document.createElement('button');el.innerHTML=name;el.onclick=()=>{ui.innerHTML='';paused=false;last=performance.now();action()};ui.append(el)}}
-function pause(){if(paused||finished||burst)return;save();modal('<h2>暂停 · 已停止计时</h2><p>剩余 '+clockFmt(s.credit)+'</p>',[['继续战斗',()=>{}],['退出本局 · 保留剩余时间',()=>end(false)]])}
+function pause(){if(paused||finished||burst)return;save();modal('<h2>战斗暂停</h2><p>'+hint()+'。必杀清弹，开盾时无伤害。答题可穿盾。</p>'+mods.filter((_,i)=>modsOn[i]).map(a=>'<p>'+a.join(' · ')+'</p>').join('')+'<p>剩余 '+clockFmt(s.credit)+'</p>',[['继续战斗',()=>{}],['退出本局 · 保留剩余时间',()=>end(false)]])}
 function end(win){if(finished)return;finished=true;s.high=Math.max(s.high,points);if(win&&!free)s.wins[n]=true;else if(!win&&retry)s.ticket[n]=2;save()
-modal(`<small>${free?'自由战斗':bossNames[kind()]}</small><h2>${win?'任务完成':'本次出击结束'}</h2><p>战分 ${points}　最高 ${s.high}　用时 ${clockFmt(t)}</p><p>${free?'剩余时间 '+clockFmt(s.credit):win?'首领已收录。回机库查看新战机。':retry?'还可以免费再试一次。':'重新完成本关训练可以再挑战。'}</p>`,[['返回机库',()=>hangar()],...(!win&&retry?[['立即再试',()=>{hangar();battle(n)}]]:[]),...(free?[]:[['继续训练',()=>takeoff(win?Math.min(n+2,Math.floor(n/200)*200+198):n)]])])}
+modal(`<small>${free?'自由战斗':bossNames[kind()]}</small><h2>${win?'任务完成':'本次出击结束'}</h2>${win?'<h3>最后一击 · '+lastHit+'　→　首领生命归零</h3>':''}${!win?'<p>下次试试 · '+hint()+'</p>':''}${recap()}<p>战分 ${points}　最高 ${s.high}　用时 ${clockFmt(t)}</p><p>${free?'剩余时间 '+clockFmt(s.credit):win?'首领已收录。回机库查看新战机。':retry?'还可以免费再试一次。':'重新完成本关训练可以再挑战。'}</p>`,[['返回机库',()=>hangar()],...(!win&&retry?[['立即再试',()=>{hangar();battle(n)}]]:[]),...(free?[]:[['继续训练',()=>takeoff(win?Math.min(n+2,Math.floor(n/200)*200+198):n)]])])}
 function move(e){let b=cv.getBoundingClientRect();P.tx=clamp((e.clientX-b.left)*400/b.width,22,378);P.ty=clamp((e.clientY-b.top)*720/b.height-45,245,684)}
 cv.onpointerdown=e=>{if(!paused){cv.setPointerCapture(e.pointerId);move(e)}}
 cv.onpointermove=e=>{if(!paused&&cv.hasPointerCapture(e.pointerId))move(e)}
-function nova(){if(burst||paused||P.power<100)return;P.power=0;flash=.35;fire=[];P.immune=1.2;for(let m of foes)m.hp-=50;if(boss){boss.hp-=170;if(boss.hp<=0)breakCore()}tone(95,.65,'sawtooth',.06)}
+function nova(){if(burst||paused||P.power<100)return;P.power=0;flash=.35;fire=[];P.immune=1.2;for(let m of foes)m.hp-=50;if(boss){strike(170,'必杀')}tone(95,.65,'sawtooth',.06)}
 ult.onclick=nova;document.querySelector('#pauseGame').onclick=pause
 function down(e){if(e.code==='Escape')pause();if(paused)return;if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();held.add(e.code);if(e.code==='Space')nova()}
 function release(e){held.delete(e.code)}
 window.addEventListener('keydown',down);window.addEventListener('keyup',release);window.addEventListener('blur',pause)
 combat={pause,close(){cancelAnimationFrame(fr);window.removeEventListener('keydown',down);window.removeEventListener('keyup',release);window.removeEventListener('blur',pause);combat=null;save()}}
-function upgrade(){let pick=shuffleSky([0,1,2,3,4,5,6,7]).slice(0,3);modal('<small>POWER UP</small><h2>选择一项强化</h2>',pick.map(k=>[mods[k].join('　·　'),()=>{modsOn[k]++;if(k===2)P.shield+=2;if(k===4)P.hp=Math.min(100,P.hp+35);tone(850)}]))}
-function tactic(){let k=checks++,w=words[k],options=shuffleSky([w,...shuffleSky(words.filter(x=>x!==w)).slice(0,4)]);modal(`<small>战术锁定 · 暂停计时</small><h2>锁定 ${w[0]} 对应的装甲</h2>`,options.map(o=>[skyText(o[1]),()=>{if(w===o){boss.hp-=65;if(boss.hp<=0)breakCore();boss.armor=Math.max(0,boss.armor-1);fire=[];blast(boss.x,boss.y,ink[0],40)}else{boss.armor++;boss.hp+=45;boss.max+=45;boss.extra.push(w[0])}}]))}
-function damage(){if(P.immune>0)return;if(P.shield)P.shield--;else P.hp-=boss?11:6;P.immune=boss?1.25:1.8;blast(P.x,P.y,'#ff515a');tone(90,.2,'square')}
+function upgrade(){
+let pool=shuffleSky([0,1,2,3,4,5,6,7].filter(k=>!modsOn[k]&&(k!==4||P.hp<100)))
+if(pool.length<3)return
+let offense=pool.find(k=>[0,1,5,6].includes(k)),defense=pool.find(k=>[2,3,4].includes(k))
+let pick=[...new Set([offense,defense,...pool].filter(k=>k!=null))].slice(0,3)
+modal('<small>机体改造　/　本次出击有效</small><h2>选择一项强化</h2><p>生命 '+P.hp+'　护盾 '+P.shield+'　必杀 '+Math.floor(P.power)+'%</p>',pick.map(k=>['<b>'+mods[k][0]+'</b><br>'+mods[k][1],()=>{modsOn[k]++;if(k===2)P.shield+=2;if(k===4)P.hp=Math.min(100,P.hp+35);notice='已装备 · '+mods[k][0];until=t+2;tone(850)}]))}
+let totals={},lastHit='',notice='',until=0
+function strike(amount,source,x){
+ if(!boss||boss.hp<=0||burst)return
+ if(guard()&&source!=='破甲答题'){boss.block=t;return}
+ if(wing()&&Math.abs(x-boss.x-wing())<21){amount*=2;source+='弱点'}
+ let dealt=Math.min(amount,boss.hp)
+ boss.hp-=dealt;totals[source]=(totals[source]||0)+dealt
+ lastHit=source+' −'+Number(dealt.toFixed(2));boss.hit=t
+ if(boss.hp<=0)breakCore()
+}
+function recap(){return Object.keys(totals).length?'<p>本局对首领造成的伤害<br>'+Object.entries(totals).map(([a,b])=>a+' '+Math.round(b)).join('　')+'</p>':''}
+
+function tactic(){let k=checks++,w=words[k],options=shuffleSky([w,...shuffleSky(words.filter(x=>x!==w)).slice(0,4)]);modal(`<small>战术锁定 · 暂停计时</small><h2>锁定 ${w[0]} 对应的装甲</h2><p>答对清弹、破一层甲并扣 65 血。答错首领加甲、加 45 血。</p>`,options.map(o=>[skyText(o[1]),()=>{if(w===o){strike(65,'破甲答题');boss.armor=Math.max(0,boss.armor-1);fire=[];blast(boss.x,boss.y,ink[0],40)}else{boss.armor++;boss.hp+=45;boss.max+=45;boss.extra.push(w[0])}}]))}
+function damage(){if(P.immune>0)return;if(P.shield)P.shield--;else P.hp-=boss?15:6;P.immune=boss?1.25:1.8;blast(P.x,P.y,'#ff515a');tone(90,.2,'square')}
 function enemyShot(o,a,v){fire.push({x:o.x,y:o.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v})}
 let burst=null
 function breakCore(){
- if(burst)return
+ if(burst||!boss||boss.hp>0)return
  points+=1000;fire=[];bullets=[];foes=[];drops=[];spark=[];flash=0;held.clear()
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  burst={age:0,reduced,span:reduced?.65:1.85,core:false,chime:false,
@@ -517,7 +539,7 @@ function advanceBurst(dt){
  if(b.age<b.span)return
  burst=null
  if(!free||overrun!==null){boss=null;end(overrun===null);return}
- boss=null;wave++;elapsed=0;up=0;P.hp=Math.min(100,P.hp+20);P.immune=1
+ boss=null;totals={};lastHit="";wave++;elapsed=0;up=0;P.hp=Math.min(100,P.hp+20);P.immune=1
 }
 function drawBurst(){
  const {age,reduced,span,sparks}=burst,x=boss.x,y=boss.y,u=Math.max(0,age-.24),fade=Math.max(0,1-u/1.24)
@@ -560,7 +582,7 @@ dot(g,45,13,9,'#130f2f');dot(g,45,13,5,c)
 g.restore()}
 g.strokeStyle=c;g.lineWidth=2;g.beginPath();g.arc(0,0,kind()===2?73:36,t,t+5.6);g.stroke()
 dot(g,0,0,25,'#0d1133');dot(g,0,0,13+3*Math.sin(8*t),c);dot(g,0,0,7,'#fff')
-if(!free){[...words.map(e=>e[0]),...b.extra].forEach((w,k)=>{let x=k===4?0:(k%2?1:-1)*44,y=k===4?-43:k<4?-20+Math.floor(k/2)*40:42+14*(k-5);g.fillStyle='#0c1038ee';g.fillRect(x-40,y-11,80,16);print(w,x,y,Math.min(k>4?10:11,115/w.length),k>4?'#ff8665':'#f6ffff')})}
+if(!free){[...words.slice(0,5).map(e=>e[0]),...b.extra].forEach((w,k)=>{let x=k===4?0:(k%2?1:-1)*44,y=k===4?-43:k<4?-20+Math.floor(k/2)*40:42+14*(k-5);g.fillStyle='#0c1038ee';g.fillRect(x-40,y-11,80,16);print(w,x,y,Math.min(k>4?10:11,115/w.length),k>4?'#ff8665':'#f6ffff')})}
 g.restore()}
 function update(dt){
 if(burst)return advanceBurst(dt)
@@ -577,10 +599,17 @@ P.immune-=dt;P.power=Math.min(100,P.power+dt*3);flash-=dt
 if(elapsed>=9&&up===0){up++;upgrade();return}
 if(elapsed>=28&&up===1){up++;upgrade();return}
 if(!boss&&elapsed<17&&t>=spawn){spawn=t+1.35;foes.push({x:45+Math.random()*310,y:40,hp:15,seed:t,next:t+1.2})}
-if(!boss&&elapsed>=18){let hp=free?650+wave*80:830+(Math.floor((n-200)/2)%5)*36;boss={x:200,y:135,hp,max:hp,armor:0,extra:[],next:t+1}}
+if(!boss&&elapsed>=18){let hp=free?1050+Math.min(wave,8)*105:1050+Math.round(540*scale());boss={x:200,y:135,hp,max:hp,armor:0,extra:[],hit:-10,phase:1,lock:null,aim:t+3,next:t+1}}
 if(boss&&!free&&checks<3&&elapsed>=21+checks*10&&boss.hp>0){tactic();return}
-if(boss){let b=boss;b.x=200+Math.sin(t*(.85+kind()*.23))*92;b.y=146+Math.sin(t*1.6)*22
-if(t>b.next){b.next=t+Math.max(.58,1.38-.13*b.armor-.2*(b.hp<b.max*.5)-wave*.02)
+if(boss){let b=boss;b.x=200+Math.sin(t*(.75+kind()*.12+scale()*.32))*92;b.y=146+Math.sin(t*1.6)*22
+let phase=b.hp>b.max*.65?1:b.hp>b.max*.3?2:3
+if(phase>b.phase){b.phase=phase;b.aim=t+.7;notice=phase===2?'二阶段 · 侧移躲开红区':'三阶段 · 连射加速';until=t+1.6}
+if(t>b.aim&&!b.lock)b.lock={xs:rank()>=5?[P.x,P.x<200?P.x+166:P.x-166]:[P.x],at:t+(b.phase===3?.98:1.3)-scale()*.24}
+if(b.lock&&t>=b.lock.at){
+ for(let column of b.lock.xs)for(let i=-2;i<=2;i++)for(let j=0;j<b.phase;j++)enemyShot({x:column+i*18,y:90-j*32},Math.PI/2,260+b.phase*25)
+ b.lock=null;b.aim=t+[0,4.5,3.7,3][b.phase]-scale()*.8
+}
+if(t>b.next){b.next=t+Math.max(.55,1.18-.1*b.armor-.21*(b.phase-1)-Math.min(wave,6)*.02)
 let a=Math.atan2(P.y-b.y,P.x-b.x)
 if(kind()===0)for(let i=-2-b.armor;i<=2+b.armor;i++)enemyShot(b,a+i*.24,155)
 if(kind()===1)for(let i=0;i<12+b.armor*2;i++)enemyShot(b,t+i*Math.PI*2/(12+b.armor*2),135)
@@ -588,12 +617,12 @@ if(kind()===2)for(let i=-3;i<=3;i++)enemyShot({x:b.x+i*32,y:b.y},Math.PI/2+.25*M
 }}
 if(t>=shot){shot=t+(ship===2?.125:.17);let count=[2,3,2][ship]+Math.min(4,modsOn[0]);for(let i=0;i<count;i++){let dx=i-(count-1)/2;bullets.push({x:P.x+dx*11,y:P.y-20,vx:ship===1?dx*88:dx*6,vy:-580,dmg:(ship===1?1.55:2.3)*(1+.35*modsOn[5])})}
 if(modsOn[6]&&Math.random()<.32)bullets.push({x:P.x,y:P.y,vx:0,vy:-350,dmg:13,rocket:true})
-if(ship===2||modsOn[1]){let target=foes[0]||boss;if(target&&Math.abs(target.x-P.x)<75){target.hp-=1.3+modsOn[1];blast(target.x,target.y,ink[2],2)}}}
+if(ship===2||modsOn[1]){let target=foes[0]||boss;if(target&&Math.abs(target.x-P.x)<75){if(target===boss)strike(1.3+modsOn[1],'闪电');else target.hp-=1.3+modsOn[1];blast(target.x,target.y,ink[2],2)}}}
 for(let m of foes){m.y+=dt*76;m.x+=dt*48*Math.cos(t*3+m.seed);if(m.next<t){m.next=t+3.7;enemyShot(m,Math.atan2(P.y-m.y,P.x-m.x),145)}if(dist(P,m)<28){damage();m.hp=0}}
 for(let b of bullets){if(b.rocket){let o=foes[0]||boss;if(o)b.vx=clamp((o.x-b.x)*6,-260,260)}
 b.x+=b.vx*dt;b.y+=b.vy*dt
 let o=foes.find(o=>dist(o,b)<22)||(boss&&dist(b,boss)<54+boss.armor*11?boss:null)
-if(o){o.hp-=b.dmg;b.y=-100;blast(o.x,o.y,ink[ship],1)}}
+if(o){if(o===boss)strike(b.dmg,b.rocket?'导弹':'机炮',b.x);else o.hp-=b.dmg;b.y=-100;blast(o.x,o.y,ink[ship],1)}}
 bullets=bullets.filter(b=>b.y>0)
 for(let m of foes)if(m.hp<=0){points+=100;blast(m.x,m.y,'#ffaf49');drops.push({x:m.x,y:m.y});tone(180,.18,'triangle')}
 foes=foes.filter(m=>m.hp>0&&m.y<740)
@@ -602,6 +631,7 @@ fire=fire.filter(b=>b.x>-15&&b.x<415&&b.y<750&&b.y>0)
 for(let d of drops){d.y+=dt*120;if(dist(P,d)<65+modsOn[7]*110){d.x+=(P.x-d.x)*dt*9;d.y+=(P.y-d.y)*dt*9}if(dist(P,d)<23){P.power=Math.min(100,P.power+12);points+=30;d.y=900}}
 drops=drops.filter(d=>d.y<730)
 for(let p of spark){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt}spark=spark.filter(p=>p.life>0)
+if(burst)return
 if(P.hp<=0)return end(false)
 if(boss&&boss.hp<=0)breakCore()
 }
@@ -610,8 +640,16 @@ function draw(){
 g.fillStyle=sky;g.fillRect(0,0,400,720)
 for(let k=0;k<105;k++){let x=k*83%400,y=(k*k*67+t*(50+k%4*24))%720;g.fillStyle=k%3?'#7897cc77':'#ffdcb688';g.fillRect(x,y,1.4,k%6+1)}
 for(let k=0;k<14;k++){let y=(k*64+t*115)%896-88;for(let x of [0,400]){let w=(x?1:-1)*(17+Math.sin(k*4)*16);shape(g,'#554f9d66',x,y,x-w,y+20,x-w,y+60,x,y+46);g.fillStyle='#87b8ff';g.fillRect(x-w,y+20,1,19)}}
-if(burst)drawBurst()
-else if(boss){paintBoss();let b=boss,c=['#f982c9','#ffac67','#7fe6fb'][kind()];g.fillStyle='#332742';g.fillRect(30,65,340,5);g.fillStyle=c;g.fillRect(30,65,340*Math.max(0,b.hp)/b.max,5);print(bossNames[kind()]+'  /  装甲 '+b.armor,200,59,12,c)}
+if(burst){drawBurst();print('最后一击 · '+lastHit+'   /   HP 0',200,76,16,'#ffe59c')}
+else if(boss){if(boss.lock)for(let x of boss.lock.xs){g.fillStyle='rgba(255,48,90,'+(.14+.08*Math.sin(t*23))+')';g.fillRect(x-48,85,96,635);g.strokeStyle='#ff6483';g.strokeRect(x-48,85,96,635);print('← 快躲 →',clamp(x,50,350),340,15,'#fff')}
+paintBoss()
+if(guard()||wing()){
+ let shield=guard();g.lineWidth=3;g.strokeStyle=shield?'#53caff':'#ffda54';g.beginPath();g.arc(boss.x+(shield?0:wing()),boss.y,shield?79:20,0,7);g.stroke()
+ if(shield)print(t-boss.block<.4?'已格挡 · 等蓝盾消失':'蓝盾 · 暂停输出',200,95,14,'#9addff')
+ else print('×2',boss.x+wing(),boss.y+5,14,'#ffe65e')
+}
+let b=boss,c=['#f982c9','#ffac67','#7fe6fb'][kind()];g.fillStyle='#332742';g.fillRect(30,65,340,5);g.fillStyle=c;g.fillRect(30,65,340*Math.max(0,b.hp)/b.max,5);print(bossNames[kind()]+'  '+b.phase+'/3  ·  装甲 '+b.armor+'   ♥ '+Math.ceil(b.hp)+' / '+b.max,200,59,13,c)
+if(!guard()&&t-b.hit<.38)print(lastHit,b.x,b.y-53,14,'#fff19f')}
 for(let m of foes){g.save();g.translate(m.x,m.y);g.rotate(Math.PI);craft(g,1,0,0,.65,t);g.restore()}
 for(let d of drops){dot(g,d.x,d.y,10,'#ffc24288');print('◆',d.x,d.y+5,15,'#ffdf55')}
 for(let b of bullets){g.fillStyle=b.rocket?'#ffa942':ink[ship];g.fillRect(b.x-2,b.y,4,19);g.fillStyle='white';g.fillRect(b.x-1,b.y,2,9)}
@@ -620,8 +658,10 @@ for(let p of spark)dot(g,p.x,p.y,p.life*6,p.c)
 if(P.shield){g.strokeStyle=ink[0];g.lineWidth=2;g.beginPath();g.arc(P.x,P.y,38,0,7);g.stroke()}
 g.globalAlpha=P.immune>0&&Math.sin(t*28)>0?.35:1;craft(g,ship,P.x,P.y,1,t);g.globalAlpha=1;dot(g,P.x,P.y,3,'white')
 if(flash>0){g.fillStyle='#91ffff77';g.fillRect(P.x-50,0,100,P.y);g.fillStyle='#ffffffee';g.fillRect(P.x-10,0,20,P.y)}
-g.fillStyle='#0a102eee';g.fillRect(0,0,400,42);print('♥ '+Math.max(P.hp,0)+'　◇ '+P.shield,14,27,15,'#ff8da9','left');print('✦ '+points,162,27);print(free?(overrun===null?'⚡ '+clockFmt(s.credit):'收尾 '+Math.ceil(10-t+overrun)+'s'):'剧情 '+(n-199),276,27,14,ink[0])
-print('WAVE 0'+wave+'　·　'+planes[ship],20,692,12,'#acbbdf','left')
+g.fillStyle='#0a102eee';g.fillRect(0,0,400,42);print('♥ '+Math.max(P.hp,0)+'　◇ '+P.shield,14,27,15,'#ff8da9','left');print('✦ '+points,162,27);print(free?(overrun===null?'⚡ '+clockFmt(s.credit):'收尾 '+Math.ceil(10-t+overrun)+'s'):'第 '+rank()+' 关',276,27,14,ink[0])
+if(!burst&&!boss&&elapsed<8)print('第 '+rank()+' 关 · '+hint(),200,106,14,'#ffdf89')
+print(t<until?notice:mods.filter((_,i)=>modsOn[i]).map(a=>a[0]).join(' · ')||'对准敌机自动开火，拾取金钻充能',14,683,13,'#93ffe0','left')
+print(guard()?'蓝盾中 · 必杀只能清弹':'必杀 · 清弹 ＋ 首领伤害 170',14,705,12,'#ffd78a','left')
 ult.disabled=!!burst||P.power<100;ult.textContent=ult.disabled?Math.floor(P.power)+'%':'必杀'
 }
 function loop(now){if(!combat||finished)return;let dt=Math.max(0,Math.min(.06,(now-last)/1000));last=now;if(!paused&&!document.hidden){update(dt);draw()}fr=requestAnimationFrame(loop)}
